@@ -91,31 +91,62 @@ simulated report.
 
 ## 5. Daily internship search
 
-A scheduled workflow that finds internship postings, tracks them over time, and sends me a
-daily message listing only what changed.
+A scheduled workflow that finds tech internships, tracks them over time, and sends me a
+daily message listing only what changed. The current version targets internships starting
+in Summer 2027.
 
-- **Find and track only**: it never applies, never submits a form, and never contacts a
-  company or recruiter. Applying is always a manual decision.
-- **Many sources, one row per role**: reads public internship lists and public job-board
-  APIs. A posting that appears in several places is matched to one tracked role, first by the
-  board's own job ID, then by normalized company and title.
-- **Explicit filters with reasons**: roles that clearly don't fit (not an internship, wrong
-  location, an eligibility requirement I can't meet, a term that has already ended) are hidden
-  with a recorded reason, not silently dropped. Unclear cases stay visible with a warning.
+**Find and track only.** It never applies, never submits a form, and never contacts a company
+or recruiter. Applying is always a manual decision.
+
+### Two versions, kept apart
+
+The first version searched one city and only startups. When my target changed, I built the
+Summer 2027 search as a **separate copy** rather than editing the original in place. It covers
+several countries and any company size. The two versions share nothing: separate trackers,
+databases, history logs, and schedules. The original's data was left untouched, and the new
+version went through a **dry-run review** before its first live write and before its schedules
+were created.
+
+### What it does
+
+- **Many sources, one row per role**: reads public internship lists, public job-board and
+  job-portal APIs, and employer careers sitemaps. A posting that appears in several places is
+  matched to one tracked role, first by the board's own job ID, then by normalized company and
+  title. A company's own board outranks third-party lists, which can be out of date.
+- **Date-window rules that know the hemisphere**: roles starting outside the target window
+  are hidden. That includes titles whose only year has already passed, such as "2026 Start",
+  and terms longer than the window allows. Seasons are read by hemisphere: a "summer"
+  internship starts mid-year in the north but around December in the south, so a southern
+  *winter* internship is the one that fits.
+- **Role categories and a Match tier**: only technical roles are kept (software, data/AI,
+  quant). Each gets a **Strong / Good / Fair** tier for how close it is to what I'm looking
+  for, and new rows are written best match first.
+- **Explicit filters with reasons**: roles that clearly don't fit are hidden with a recorded
+  reason, not silently dropped. Unclear cases stay visible. Requirements stated in a posting
+  (such as work authorization or language) are recorded as a note rather than guessed.
 - **Outage-safe closing**: a role is marked closed only after it is missing from a
   *successfully read* source on two scans in a row. A failed or blocked source never closes
   anything.
-- **Human-owned fields**: statuses I set by hand (such as Applied or Interviewing) are never
-  overwritten by a scan.
+- **Split ownership of fields**: code owns posting state (Open / Closed / Not checked). I own
+  the application status. Code sets only *New* on a new row, and *Closed* on a row still marked
+  *New* whose posting closed. It never changes Approved, Applied, Interviewing, Offer, or
+  Rejected, and never overwrites a field I edited.
 - **Verified persistence**: the daily run writes to the tracker, reads everything back, and
-  exits with an error if anything didn't save. Failed writes stay queued for the next run.
-- **Respects blocks**: sites that refuse scripted requests are left alone and checked by
-  hand. The search does not try to get around them.
+  reports anything that didn't save. Failed writes stay queued and are retried in the same
+  order on the next run. Each run also has a time budget for writes, and the rest wait for
+  the next run.
+- **Deadline alerts**: the daily message flags tracked roles whose listing closes within
+  seven days.
+- **Polite, rate-limited collection**: sources that throttle get a small daily request budget
+  with fixed spacing, and the run stops asking a source after three refusals in a row.
+  Sitemaps are used only where the site's robots rules allow it.
+- **Respects blocks**: sites that refuse scripted requests or forbid automated collection are
+  left alone and checked by hand. The search does not try to get around them.
 - **Code collects, the agent researches**: a deterministic scanner does the collecting. The
-  agent handles only the judgment-heavy part, such as checking whether an unfamiliar company
-  really is a startup.
+  agent handles only the judgment-heavy parts, such as filling in company facts and suggesting
+  leads from search results, which it never opens on sites that forbid automation.
 
-A simulation of the reconciliation rules lives in
+A simulation of these rules lives in
 [`demo/internship_tracker.py`](demo/internship_tracker.py). See
 [`examples/sample_internship_report.md`](examples/sample_internship_report.md) for a simulated
 daily message.
@@ -138,6 +169,9 @@ Hermes is a separate peer engineering agent that helps debug OpenClaw.
 - **Absence is not evidence when a read failed**: state only changes on data that was
   actually read successfully.
 - **Clear ownership of fields**: automation owns posting state; the human owns decisions.
+- **Change by copy, not in place**: a new version runs beside the old one with its own
+  state, and goes live only after a dry run.
+- **Be a polite client**: budget requests, back off on refusals, and never work around a block.
 - **Deterministic identifiers**: IDs come from normalized content, not from scan order or
   wall-clock time.
 - **Validation before persistence**: bad data is rejected at the boundary before it is
@@ -181,7 +215,7 @@ Requires Python 3.10+. The demo uses only the standard library.
 cd demo
 python observation_monitor.py      # simulated monitor run, prints structured JSON
 python agent_runtime.py            # simulated workflow runs: success, safe failure, unrouted
-python internship_tracker.py       # simulated four-day tracker run, including a source outage
+python internship_tracker.py       # simulated tracker run: outage, date windows, Match tiers, backoff
 python -m unittest -v              # run the tests (or: pip install -r requirements.txt && pytest -v)
 ```
 

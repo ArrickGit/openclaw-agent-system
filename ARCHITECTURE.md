@@ -77,17 +77,22 @@ a reconciliation step between collection and delivery:
 ```
 Scheduled trigger
     ↓
-Read each source (record ok / failed per source)
+Read each source within its request budget (record ok / failed / paused per source)
     ↓
-Filter, with a recorded reason for anything hidden
+Filter: internship? target location? technical role? inside the start window?
+        (each hidden role keeps its reason)
+    ↓
+Classify: role category and Match tier (Strong / Good / Fair)
     ↓
 Match to tracked roles: board job ID → normalized company + title
     ↓
 Update posting state (new / still open / missed / closed / reopened)
     ↓
-Save → read back → compare   (fail the run if anything didn't save)
+Write new rows best match first, within a per-run time budget
     ↓
-Daily message listing only what changed
+Save → read back → compare   (report anything that didn't save; queue it for next run)
+    ↓
+Daily message listing only what changed, plus listings closing within 7 days
 ```
 
 Rules that keep this state correct:
@@ -95,10 +100,22 @@ Rules that keep this state correct:
 - **Absence needs proof.** A missed scan counts only when every source that has listed the
   role was read successfully. A role closes after two consecutive misses, so one outage or
   one flaky read never closes anything.
-- **Split ownership.** The scanner owns posting state (open/closed). The human owns
-  decisions (Applied, Interviewing, and so on). A scan never writes a human-owned field.
+- **Split ownership.** The scanner owns posting state (Open / Closed / Not checked). The human
+  owns the application status. Code may set *New* on a new row and *Closed* on a row still
+  marked *New*. It never changes a status a person chose, and never overwrites an edited field.
+- **Dates are interpreted, not string-matched.** Season names are mapped to start months by
+  hemisphere before the start-window check, and roles that state no term stay visible.
+- **Polite collection.** Throttled sources get a fixed request budget and spacing. After
+  three refusals in a row the run stops asking that source until the next run.
 - **No external action beyond the report.** The workflow never applies, submits forms, or
   contacts anyone.
+
+### Versioning a workflow safely
+
+When the search's target changed, the new version was built as a separate copy with its own
+tracker, database, history log, and schedules. Nothing is shared with the original, whose data
+was left untouched. The new version ran in **dry-run mode** (full scan, nothing written) for
+review before its first live write and before any schedule was created.
 
 ## What counts as success
 

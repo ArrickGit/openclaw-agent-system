@@ -29,7 +29,8 @@ from scratch for publication. It is not an export of the private system.
   message anyone, or buy anything.
 - **No applying**: the internship search finds and tracks roles. It never applies, submits
   forms, or contacts companies or recruiters, and it does not get around sites that block
-  scripted requests.
+  scripted requests. It follows robots rules, budgets its requests, and backs off after
+  repeated refusals.
 - **No trading**: the stock observer produces research notes. It has no brokerage access and
   does not place orders.
 - **Validation before external action**: delivery runs only after validation passes.
