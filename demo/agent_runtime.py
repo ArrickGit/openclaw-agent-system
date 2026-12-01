@@ -1,9 +1,13 @@
 """Minimal agent-workflow runtime (sanitized showcase).
 
 SIMULATED: this is a small, dependency-free illustration of the workflow
-pattern used in my OpenClaw environment. It is not the private OpenClaw
-implementation. There are no network calls, no credentials, no model calls,
-and no real messaging. "Delivery" appends to an in-memory outbox.
+pattern my workflows follow on OpenClaw. It is not OpenClaw code (OpenClaw is
+an open-source project I use but did not write), and it is not my private
+workflow code. In my real setup, OpenClaw provides routing, tool execution,
+and messaging; this file imitates just enough of that to show the validation
+and state rules my workflows add. There are no network calls, no credentials,
+no model calls, and no real messaging. "Delivery" appends to an in-memory
+outbox.
 
 Ideas demonstrated:
   * A task representation produced from a natural-language request

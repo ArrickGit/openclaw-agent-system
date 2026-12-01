@@ -1,8 +1,10 @@
 # Incident: Alert classification ran before every observation had an ID
 
-> **Sanitized incident report.** Written up with help from Hermes, the peer engineering agent
-> that helps debug OpenClaw. Run identifiers, timestamps, usernames, channel names, and raw logs
-> are left out on purpose. Any values shown are illustrative.
+> **Sanitized incident report.** Written up with help from Hermes Agent (open source, by Nous
+> Research), which I set up as a peer engineering agent to help debug my OpenClaw workflows.
+> The failing workflow is my own game-market monitor, not OpenClaw itself. Run identifiers,
+> timestamps, usernames, channel names, and raw logs are left out on purpose. Any values shown
+> are illustrative.
 
 ## Summary
 

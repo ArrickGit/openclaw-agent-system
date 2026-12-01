@@ -1,8 +1,12 @@
 # Architecture
 
-> This describes the general architecture of OpenClaw at a level that is safe to publish.
-> Internal tool schemas, prompts, configuration, and infrastructure are left out. The code in
-> `demo/` is a simplified, simulated version of these patterns.
+> This describes the architecture of my workflows running on
+> [OpenClaw](https://github.com/openclaw/openclaw), an open-source, self-hosted AI assistant
+> that I did not create. OpenClaw provides the agent runtime: routing, tool execution, memory,
+> scheduling, and messaging. My workflows sit on top and own validation, state, identifiers,
+> and reports. Private tool schemas, prompts, configuration, and infrastructure are left out.
+> The code in `demo/` is a simplified, simulated version of these patterns and is not OpenClaw
+> code.
 
 ## Interactive request flow
 
@@ -20,13 +24,13 @@ Persistence / report generation
 Delivery to the user
 ```
 
-| Stage | Responsibility |
-|---|---|
-| Agent router | Turns a natural-language request into a task: which workflow to run and with what parameters |
-| Tool selection and execution | Calls registered tools (browser, shell, data fetchers, memory) and captures their structured outputs |
-| Validation and structured state | Checks outputs against explicit rules and records each state transition |
-| Persistence / report generation | Writes validated data and renders a report from it |
-| Delivery to the user | Sends the finished report. This is the only stage that acts outside the system, and it runs last |
+| Stage | Responsibility | Provided by |
+|---|---|---|
+| Agent router | Turns a natural-language request into a task: which workflow to run and with what parameters | OpenClaw |
+| Tool selection and execution | Calls tools (browser, shell, data fetchers, memory) and captures their outputs | OpenClaw runs the tools; my workflows define the steps and expected outputs |
+| Validation and structured state | Checks outputs against explicit rules and records each state transition | My workflows |
+| Persistence / report generation | Writes validated data and renders a report from it | My workflows |
+| Delivery to the user | Sends the finished report. This is the only stage that acts outside the system, and it runs last | OpenClaw's messaging, called by my workflows only after validation |
 
 ## Scheduled workflow flow
 
@@ -117,10 +121,41 @@ tracker, database, history log, and schedules. Nothing is shared with the origin
 was left untouched. The new version ran in **dry-run mode** (full scan, nothing written) for
 review before its first live write and before any schedule was created.
 
+## Event-driven workflow (media library)
+
+The media-library workflow is triggered by a message and then by the download client's
+completion hook, not by a schedule. The agent's part ends after the first step:
+
+```
+Link + kind + clean title from me (agent runs one command)
+    ↓
+Pick drive: existing show/concert folder if it has room, else first drive above the reserve,
+            else refuse (counting space still owed to unfinished downloads)
+    ↓
+Download into a hidden staging folder on that drive (no seeding: stops on completion)
+    ↓
+Completion hook (code only)
+    ├─ Disc folder? → choose titles (skip looping decoys) → lossless copy to a temp folder
+    │                 → check every output's length → move into place → delete disc folders
+    ├─ Concert?     → rename the clear main video, move the rest to extras/, add cover art
+    └─ Otherwise    → nothing to do
+    ↓
+Status and dashboard read the recorded state; "converting" only while the job's lock is held
+```
+
+Rules that keep it safe:
+
+- **The agent can't do damage.** It can add a link I sent and read status. Converting,
+  renaming, and deleting are done only by the completion hook, never by the agent.
+- **Nothing destructive until everything passed.** Outputs are staged and checked first. A
+  failed check leaves the disc folders untouched and records why.
+- **Never overwrite.** A rename or conversion whose target already exists is skipped.
+- **Ambiguity means leave it alone.** Releases that don't match a clear rule are not renamed.
+
 ## What counts as success
 
 **Model-generated text is not proof of success.** A model can say "Report complete!" while the
-data underneath is stale, empty, or malformed. In OpenClaw a workflow counts as successful only
+data underneath is stale, empty, or malformed. In my workflows a run counts as successful only
 when it has produced:
 
 1. **Validated state**: structured outputs that passed every validator for that workflow
@@ -146,10 +181,13 @@ run cannot skip validation and jump to delivery.
 
 ## Hermes in the loop
 
+Hermes here is [Hermes Agent](https://github.com/NousResearch/hermes-agent), an open-source
+agent by Nous Research that I set up as a debugging peer. The process below is mine.
+
 ```
-OpenClaw run fails (status = failed, no completion record)
+Workflow run fails (status = failed, no completion record)
     ↓
-Hermes reviews evidence: stage reached, validation errors, state snapshots
+Hermes Agent reviews evidence: stage reached, validation errors, state snapshots
     ↓
 Sanitized incident report + smallest safe repair proposal
     ↓

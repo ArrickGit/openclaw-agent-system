@@ -1,51 +1,58 @@
-# OpenClaw Agent System
+# Auditable Agent Workflows on OpenClaw
 
-> **Sanitized showcase.** This repository is a public, privacy-safe write-up inspired by
-> OpenClaw, a personal AI agent system I built and run privately. It is **not** the complete
-> private system. Private configuration, prompts, credentials, infrastructure details, and real
-> data have been left out on purpose. All code in `demo/` and all reports in `examples/` use
-> **fictional, simulated data**.
+> **Attribution.** I did not create OpenClaw or Hermes Agent. Both are open-source projects
+> made by others:
+>
+> - **[OpenClaw](https://github.com/openclaw/openclaw)** (MIT license), a self-hosted AI
+>   assistant, formerly known as Clawdbot and Moltbot. I use it as the platform my workflows
+>   run on.
+> - **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** by Nous Research (MIT
+>   license). I set it up as a second agent to help debug my workflows.
+>
+> What I built is described below: the workflows, their validation and state rules, and the
+> demo code in this repository.
 
-I built OpenClaw, a personal AI agent system that turns natural-language requests into
-tool-using, scheduled, and auditable workflows. It includes a daily stock observer and a generic
-game-market monitor, both designed around structured data, deterministic identifiers,
-validation, and safe failure. I also set up Hermes as a peer engineering agent that helps
-investigate failures and verify repairs.
+> **Sanitized showcase.** This is a public, privacy-safe write-up of personal workflows I run
+> privately. It is **not** a copy of my private setup. Private configuration, prompts,
+> credentials, infrastructure details, and real data have been left out on purpose. All code in
+> `demo/` and all reports in `examples/` use **fictional, simulated data**.
 
-It also runs a daily internship search that finds, filters, and tracks roles across many
-sources. It never applies to anything or contacts anyone.
+I built a set of scheduled, auditable workflows on top of OpenClaw, an open-source,
+self-hosted AI assistant. They turn natural-language requests and schedules into tool-using
+workflows: a daily stock observer, a generic game-market monitor, a daily internship search, and
+a home media-library workflow.
+All three are designed around structured data, deterministic identifiers, validation, and safe
+failure. I also set up Hermes Agent, an open-source agent from Nous Research, as a peer
+engineering agent that helps me investigate failures and verify repairs.
 
 ---
 
-## 1. What OpenClaw is
+## 1. What OpenClaw provides and what I built
 
-OpenClaw is a personal AI agent system. A request like *"summarize how my watchlist moved
-today"* or *"tell me if this item gets listed below its recent low"* is routed to the right
-tools and workflow instead of being answered from the model's memory alone.
+| Layer | Provided by | What it covers |
+|---|---|---|
+| Agent runtime | **OpenClaw** (open source) | Model access, request routing, tool calling, memory, browser and shell tools, scheduled jobs, messaging |
+| Debugging peer | **Hermes Agent** (open source, Nous Research) | A separate agent runtime, which I configured to investigate failures in my workflows |
+| Workflows | **Me** | The stock observer, game-market monitor, internship search, and media-library workflow: their scanners, filters, identifiers, trackers, reports, and schedules |
+| Reliability rules | **Me** | Validation before persistence, deterministic IDs, deduplication, outage-safe state changes, completion records, and safe failure |
+| This repository | **Me** | The write-ups, simulated demos, tests, and the sanitized incident report |
 
-The agent can use:
+The main design rule in my workflows is that **a plausible model response does not count as
+success.** A workflow is only done when it has produced validated structured state, a report,
+and (where it applies) a completion record. OpenClaw runs the agent. My workflows decide what
+counts as done.
 
-- **Memory and context**: preferences, watchlists, and prior results carried across runs
-- **Browser automation**: read-only collection from web pages
-- **Shell tools**: local scripts for data processing and checks
-- **Scheduled jobs**: recurring workflows run by scheduled jobs in my OpenClaw environment
-- **Messaging**: delivery of finished reports back to me
-
-The main design rule is that **a plausible model response does not count as success.** A
-workflow is only done when it has produced validated structured state, a report, and (where it
-applies) a completion record.
-
-## 2. Main capabilities
+## 2. What my workflows add
 
 | Capability | What it means in practice |
 |---|---|
-| Tool use | Requests are mapped to registered tools (browser, shell, data fetchers) with explicit inputs and outputs |
-| Memory and context | Durable context such as watchlists, thresholds, and previous lows informs each run |
+| Tool use with explicit contracts | Each step calls a tool with defined inputs and outputs, and the output is checked before the next step uses it |
+| Context across runs | Watchlists, thresholds, previous lows, and tracked roles inform each run |
 | Scheduled workflows | Recurring jobs run without a manual prompt and archive what they produce |
 | Structured reports | Outputs are JSON and Markdown with fixed fields, not free-form chat |
 | Validation and failure handling | Each stage checks its inputs; failed runs are marked failed, not "mostly done" |
 | State reconciliation | Records from many sources are merged into one tracked state that survives partial outages |
-| Agent-to-agent debugging | **Hermes**, a peer engineering agent that helps debug OpenClaw, investigates failures and proposes fixes |
+| Agent-to-agent debugging | **Hermes Agent**, which I set up as a peer engineering agent, investigates failures in my workflows and proposes fixes |
 
 ## 3. Daily stock observer
 
@@ -151,18 +158,63 @@ A simulation of these rules lives in
 [`examples/sample_internship_report.md`](examples/sample_internship_report.md) for a simulated
 daily message.
 
-## 6. Hermes: peer engineering agent
+## 6. Home media library
 
-Hermes is a separate peer engineering agent that helps debug OpenClaw.
+An event-driven workflow for my home media server, which runs
+[Jellyfin](https://jellyfin.org/) (an open-source media server I did not create). I send
+OpenClaw a download link and say whether it is a movie, TV show, anime or concert. OpenClaw
+runs one command. Everything after that is deterministic code that I wrote.
 
-- Investigates OpenClaw workflow failures
+**The agent only queues what I send.** It never searches for downloads, never picks one
+itself, never deletes files, never changes the download client's settings. Downloads never seed: each one is
+set to stop the moment it completes.
+
+### What the code does
+
+- **Picks the folder and the drive**: the library spans two drives. A new download goes to
+  the first drive that will still have a 300 GB reserve once everything already downloading
+  to it finishes. A new season, or another day of the same concert, stays on the drive that
+  already holds the rest. If no drive has room, nothing is added and the agent tells me why.
+- **Keeps unfinished files out of the library**: downloads in progress sit in a hidden
+  staging folder on the same drive, so the media server never shows half-finished files and
+  the final move is an instant rename.
+- **Converts Blu-ray disc folders losslessly**: when a download contains a disc folder, a
+  completion hook copies the main title (and real extras) into single files without
+  re-encoding. Decoy playlists that loop one clip are skipped. Each output is checked against
+  its playlist's length, and the disc folders are deleted **only after every output passed**.
+  One conversion runs per disc set, under a lock, with progress recorded for the status view.
+- **Tidies concert releases**: in each folder, the main video is renamed after the folder
+  only when it is clearly the main one (at least 5× bigger than the next video). The rest move
+  into `extras/`. Anything less clear-cut is left alone, and nothing is ever overwritten.
+- **Sorts anime apart**: anime series and anime films have their own libraries. The agent
+  decides series or film from the release name using written rules, and asks me when it
+  can't tell.
+- **Shows its state honestly**: a terminal dashboard lists downloads, drive space (now and
+  after pending downloads), drive temperatures, and conversion progress. A conversion counts
+  as running only while its lock is held, so a stopped job shows as waiting, not converting.
+- **Server summary at login**: logging in over SSH prints temperatures, memory and swap, disk
+  space per drive, the state of each service, active downloads, and pending updates.
+
+A simulation of the drive choice, playlist selection, verify-then-delete conversion, and
+concert tidy-up lives in [`demo/media_library.py`](demo/media_library.py). See
+[`incidents/bluray-decoy-playlists.md`](incidents/bluray-decoy-playlists.md) for a real bug
+(sanitized) in the conversion step.
+
+## 7. Hermes: peer engineering agent
+
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) is an open-source agent made by
+Nous Research. I run it separately from OpenClaw and set it up as a peer engineering agent that
+helps debug my OpenClaw workflows. The agent itself is theirs. The role, the rules below, and
+the review-and-verify process are what I set up.
+
+- Investigates failures in my OpenClaw workflows
 - Reviews logs and evidence to find the failing stage
 - Produces **sanitized** incident reports (see [`incidents/`](incidents/))
 - Suggests the **smallest safe repair** instead of broad rewrites
 - Requires verification: a fix counts only after the affected workflow is rerun and passes
 - Never exposes credentials, and never changes systems without my authorization
 
-## 7. Engineering lessons
+## 8. Engineering lessons
 
 - **Idempotency**: rerunning a workflow on the same inputs must not create duplicate alerts
   or records.
@@ -182,9 +234,13 @@ Hermes is a separate peer engineering agent that helps debug OpenClaw.
   separate stages with their own checks.
 - **External actions only after validation**: messages go out only after the data behind
   them has been validated.
+- **Destructive steps last**: originals are deleted only after every output has been checked.
+- **Verify independently of the decision**: a check that compares an output with the input
+  it was made from can't catch a wrong choice of input.
 
-See [`incidents/observation-id-validation.md`](incidents/observation-id-validation.md) for a
-real class of bug (sanitized) that taught several of these lessons.
+See [`incidents/observation-id-validation.md`](incidents/observation-id-validation.md) and
+[`incidents/bluray-decoy-playlists.md`](incidents/bluray-decoy-playlists.md) for real classes of
+bug (sanitized) that taught several of these lessons.
 
 ---
 
@@ -200,8 +256,10 @@ openclaw-agent-system/
 │   ├── agent_runtime.py           # minimal tool-using workflow runtime (simulated)
 │   ├── observation_monitor.py     # game-market monitor simulation (simulated)
 │   ├── internship_tracker.py      # internship search reconciliation (simulated)
+│   ├── media_library.py           # media workflow: drives, Blu-ray, concert tidy-up (simulated)
 │   ├── requirements.txt
 │   ├── test_observation_monitor.py
+│   ├── test_media_library.py
 │   └── test_internship_tracker.py
 ├── examples/                  # simulated reports with fictional data
 └── incidents/                 # sanitized incident write-ups
@@ -216,6 +274,7 @@ cd demo
 python observation_monitor.py      # simulated monitor run, prints structured JSON
 python agent_runtime.py            # simulated workflow runs: success, safe failure, unrouted
 python internship_tracker.py       # simulated tracker run: outage, date windows, Match tiers, backoff
+python media_library.py            # simulated media run: drive choice, decoy playlist, failed check, tidy-up
 python -m unittest -v              # run the tests (or: pip install -r requirements.txt && pytest -v)
 ```
 

@@ -1,7 +1,9 @@
 # Security and Privacy
 
-This repository is a **sanitized public showcase** of a personal AI agent system. It was written
-from scratch for publication. It is not an export of the private system.
+This repository is a **sanitized public showcase** of personal workflows I run on
+[OpenClaw](https://github.com/openclaw/openclaw), an open-source project I did not create. It
+was written from scratch for publication. It is not an export of my private setup, and it
+contains no OpenClaw or Hermes Agent source code.
 
 ## What is intentionally excluded
 
@@ -15,6 +17,8 @@ from scratch for publication. It is not an export of the private system.
 - Real market prices or listings collected by the private monitors
 - Internship search configuration and tracker contents: target companies, locations,
   personal eligibility details, application statuses, and the tools used to store them
+- Media library contents, download links, network addresses, drive identifiers, and the
+  media workflow's real code
 
 ## What is included
 
@@ -31,6 +35,10 @@ from scratch for publication. It is not an export of the private system.
   forms, or contacts companies or recruiters, and it does not get around sites that block
   scripted requests. It follows robots rules, budgets its requests, and backs off after
   repeated refusals.
+- **Media workflow, least privilege**: the agent can only queue a download link I sent and
+  read status. It never searches for downloads, deletes files, or changes the download
+  client's settings, and downloads never seed. Drive temperatures are read through a sudo rule
+  that allows exactly one read-only command.
 - **No trading**: the stock observer produces research notes. It has no brokerage access and
   does not place orders.
 - **Validation before external action**: delivery runs only after validation passes.
